@@ -428,6 +428,12 @@ renderer.setAnimationLoop(() => {
       if (spine) spine.rotation.x = Math.sin(elapsed * 1.8) * 0.02;
       const head = currentVrm.humanoid?.getNormalizedBoneNode('head');
       if (head) head.rotation.y = Math.sin(elapsed * 0.7) * 0.08;
+
+      // Natural relaxed A-pose instead of T-pose
+      const lArm = currentVrm.humanoid?.getNormalizedBoneNode('leftUpperArm');
+      const rArm = currentVrm.humanoid?.getNormalizedBoneNode('rightUpperArm');
+      if (lArm) lArm.rotation.set(0, 0, 1.15 + Math.sin(elapsed * 1.8) * 0.03);
+      if (rArm) rArm.rotation.set(0, 0, -1.15 - Math.sin(elapsed * 1.8) * 0.03);
     }
     currentVrm.update(delta);
   }
