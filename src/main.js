@@ -222,9 +222,12 @@ for (let i = 0; i < 2; i++) {
     new THREE.Vector3(0, 0, -2.5),
   ]);
   controller.add(new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0x38bdf8 })));
+  controller.addEventListener('connected', (e) => {
+    controller.userData.handedness = e.data.handedness;
+  });
   controller.addEventListener('selectstart', () => handleControllerSelect(controller));
   controller.addEventListener('squeezestart', () => {
-    if (i === 0) {
+    if (controller.userData.handedness === 'left') {
       const floorHits = getRayHits(controller.matrixWorld, [floor]);
       skills.castMeteor(floorHits.length > 0 ? floorHits[0].point : new THREE.Vector3(0, 0.1, -0.5));
     } else {
@@ -321,15 +324,28 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-// Helper: aim arm bone toward controller
+// Helper: aim VRM arm bone toward controller using proper T-pose rest axis
 const _targetPos = new THREE.Vector3();
 const _bonePos = new THREE.Vector3();
-function aimArm(bone, controller) {
+const _dir = new THREE.Vector3();
+const _parentQuat = new THREE.Quaternion();
+const _restLeft = new THREE.Vector3(1, 0, 0);
+const _restRight = new THREE.Vector3(-1, 0, 0);
+
+function aimArm(bone, controller, isLeft) {
   if (!bone || !controller) return;
   controller.getWorldPosition(_targetPos);
   bone.getWorldPosition(_bonePos);
-  if (_targetPos.lengthSq() < 0.0001) return;
-  bone.lookAt(_targetPos);
+  _dir.subVectors(_targetPos, _bonePos);
+  if (_dir.lengthSq() < 0.001) return;
+  _dir.normalize();
+
+  if (bone.parent) {
+    bone.parent.getWorldQuaternion(_parentQuat);
+    _dir.applyQuaternion(_parentQuat.invert());
+  }
+  const restDir = isLeft ? _restLeft : _restRight;
+  bone.quaternion.setFromUnitVectors(restDir, _dir);
 }
 
 // Animation Loop
@@ -360,23 +376,28 @@ renderer.setAnimationLoop(() => {
         teleportMarker.visible = false;
       }
 
-      // Be the VRM character in VR (head + hands follow Quest)
+      // Be the VRM character in VR: face mirror (-Z) and convert head/arm rotations to VRM local space
       const xrCam = renderer.xr.getCamera();
       currentVrm.scene.position.set(
         playerRig.position.x + xrCam.position.x,
         0.1,
         playerRig.position.z + xrCam.position.z
       );
-      currentVrm.scene.rotation.y = Math.PI;
+      currentVrm.scene.rotation.y = 0;
 
       const head = currentVrm.humanoid?.getNormalizedBoneNode('head');
-      if (head) {
-        head.quaternion.copy(xrCam.quaternion);
+      if (head && head.parent) {
+        head.parent.getWorldQuaternion(_parentQuat);
+        head.quaternion.copy(_parentQuat.invert()).multiply(xrCam.quaternion);
       }
-      aimArm(currentVrm.humanoid?.getNormalizedBoneNode('leftUpperArm'), controllers[0]);
-      aimArm(currentVrm.humanoid?.getNormalizedBoneNode('rightUpperArm'), controllers[1]);
+
+      const leftCtrl = controllers.find((c) => c.userData.handedness === 'left') || controllers[0];
+      const rightCtrl = controllers.find((c) => c.userData.handedness === 'right') || controllers[1];
+      aimArm(currentVrm.humanoid?.getNormalizedBoneNode('leftUpperArm'), leftCtrl, true);
+      aimArm(currentVrm.humanoid?.getNormalizedBoneNode('rightUpperArm'), rightCtrl, false);
     } else {
       teleportMarker.visible = false;
+      currentVrm.scene.rotation.y = Math.PI;
       // Desktop idle animation
       currentVrm.scene.position.set(0, 0.1, 0);
       const spine = currentVrm.humanoid?.getNormalizedBoneNode('spine');
