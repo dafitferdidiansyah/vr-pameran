@@ -17,6 +17,10 @@ scene.fog = new THREE.FogExp2(0x050711, 0.025);
 const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.22, 150);
 camera.position.set(0, 1.45, 2.5);
 
+const playerRig = new THREE.Group();
+playerRig.add(camera);
+scene.add(playerRig);
+
 // Renderer + WebXR
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -173,18 +177,37 @@ for (let i = 0; i < 10; i++) {
   crystals.push(mesh);
 }
 
-// VR Controllers (Quest 2 / 3S) + Quiz Raycasting
+// VR Controllers (Quest 2 / 3S) + Quiz Raycasting + Teleport
 const quiz = createQuizPanel(scene);
 const raycaster = new THREE.Raycaster();
 const tempMatrix = new THREE.Matrix4();
 
-function checkQuizHit(rayOriginMatrix) {
+const teleportMarker = new THREE.Mesh(
+  new THREE.RingGeometry(0.18, 0.24, 32),
+  new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide })
+);
+teleportMarker.rotation.x = -Math.PI / 2;
+teleportMarker.position.y = 0.02;
+teleportMarker.visible = false;
+scene.add(teleportMarker);
+
+function getRayHits(rayOriginMatrix, targets) {
   tempMatrix.identity().extractRotation(rayOriginMatrix);
   raycaster.ray.origin.setFromMatrixPosition(rayOriginMatrix);
   raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
-  const hits = raycaster.intersectObjects(quiz.btnMeshes, false);
-  if (hits.length > 0) {
-    quiz.selectOption(hits[0].object.userData.quizIndex);
+  return raycaster.intersectObjects(targets, false);
+}
+
+function handleControllerSelect(controller) {
+  const quizHits = getRayHits(controller.matrixWorld, quiz.btnMeshes);
+  if (quizHits.length > 0) {
+    quiz.selectOption(quizHits[0].object.userData.quizIndex);
+    return;
+  }
+  const floorHits = getRayHits(controller.matrixWorld, [floor]);
+  if (floorHits.length > 0) {
+    const p = floorHits[0].point;
+    playerRig.position.set(p.x, 0, p.z);
   }
 }
 
@@ -197,13 +220,13 @@ for (let i = 0; i < 2; i++) {
     new THREE.Vector3(0, 0, -2.5),
   ]);
   controller.add(new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0x38bdf8 })));
-  controller.addEventListener('selectstart', () => checkQuizHit(controller.matrixWorld));
-  scene.add(controller);
+  controller.addEventListener('selectstart', () => handleControllerSelect(controller));
+  playerRig.add(controller);
   controllers.push(controller);
 
   const grip = renderer.xr.getControllerGrip(i);
   grip.add(controllerModelFactory.createControllerModel(grip));
-  scene.add(grip);
+  playerRig.add(grip);
 }
 
 // Desktop mouse click for testing quiz without VR
@@ -285,9 +308,22 @@ renderer.setAnimationLoop(() => {
 
   if (currentVrm) {
     if (renderer.xr.isPresenting) {
+      // Teleport marker preview
+      const floorHits = getRayHits(controllers[1].matrixWorld, [floor]);
+      if (floorHits.length > 0) {
+        teleportMarker.position.set(floorHits[0].point.x, 0.02, floorHits[0].point.z);
+        teleportMarker.visible = true;
+      } else {
+        teleportMarker.visible = false;
+      }
+
       // Be the VRM character in VR (head + hands follow Quest)
       const xrCam = renderer.xr.getCamera();
-      currentVrm.scene.position.set(xrCam.position.x, 0.1, xrCam.position.z);
+      currentVrm.scene.position.set(
+        playerRig.position.x + xrCam.position.x,
+        0.1,
+        playerRig.position.z + xrCam.position.z
+      );
       currentVrm.scene.rotation.y = Math.PI;
 
       const head = currentVrm.humanoid?.getNormalizedBoneNode('head');
@@ -297,6 +333,7 @@ renderer.setAnimationLoop(() => {
       aimArm(currentVrm.humanoid?.getNormalizedBoneNode('leftUpperArm'), controllers[0]);
       aimArm(currentVrm.humanoid?.getNormalizedBoneNode('rightUpperArm'), controllers[1]);
     } else {
+      teleportMarker.visible = false;
       // Desktop idle animation
       currentVrm.scene.position.set(0, 0.1, 0);
       const spine = currentVrm.humanoid?.getNormalizedBoneNode('spine');
