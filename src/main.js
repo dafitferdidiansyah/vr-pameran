@@ -200,10 +200,47 @@ const planetRing = new THREE.Mesh(
 planetRing.rotation.x = Math.PI / 2.6;
 holoPlanet.add(planetCore, planetRing);
 
-// VR Controllers (Quest 2 / 3S) + Quiz Raycasting + Teleport + Skills + Kunai
+// VR Controllers (Quest 2 / 3S) + Quiz Raycasting + Teleport + Skills + Kunai + 3D Avatar Switcher
 const quiz = createQuizPanel(scene);
 const skills = createSkillSystem(scene);
 const kunaiGame = createKunaiGame(scene);
+
+// 3D Avatar Switcher Panel inside VR (visible in headset)
+const avatarPanel = new THREE.Group();
+avatarPanel.position.set(0, 0.45, -1.55);
+scene.add(avatarPanel);
+
+const avatarBtnMeshes = [];
+const avatarList = [
+  { label: 'AV-01', url: './model.vrm' },
+  { label: 'AV-02', url: './model2.vrm' },
+  { label: 'AV-03', url: './model3.vrm' },
+];
+avatarList.forEach((av, idx) => {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 96;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#09090b';
+  ctx.fillRect(0, 0, 256, 96);
+  ctx.strokeStyle = '#f97316';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(3, 3, 250, 90);
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 34px ui-monospace, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(av.label, 128, 48);
+
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.42, 0.16),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) })
+  );
+  mesh.position.set((idx - 1) * 0.48, 0, 0);
+  mesh.userData = { avatarUrl: av.url };
+  avatarPanel.add(mesh);
+  avatarBtnMeshes.push(mesh);
+});
 const raycaster = new THREE.Raycaster();
 const tempMatrix = new THREE.Matrix4();
 
@@ -224,6 +261,11 @@ function getRayHits(rayOriginMatrix, targets) {
 }
 
 function handleControllerSelect(controller) {
+  const avHits = getRayHits(controller.matrixWorld, avatarBtnMeshes);
+  if (avHits.length > 0) {
+    loadVrmFromUrl(avHits[0].object.userData.avatarUrl);
+    return;
+  }
   const quizHits = getRayHits(controller.matrixWorld, quiz.btnMeshes);
   if (quizHits.length > 0) {
     quiz.selectOption(quizHits[0].object.userData.quizIndex);
