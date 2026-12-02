@@ -2,9 +2,9 @@ import * as THREE from 'three';
 
 const QUESTIONS = [
   {
-    q: 'Kuning, berlendir, bau pisang.\nApakah itu?',
-    opts: ['A. Pisang busuk', 'B. Ingus habis makan pisang', 'C. Jus mangga'],
-    ans: 1,
+    q: 'Benda apa yang kalau dipotong\nmalah makin tinggi?',
+    opts: ['A. Celana panjang', 'B. Pohon pisang', 'C. Rambut'],
+    ans: 0,
   },
   {
     q: 'Ayam, ayam apa yang paling\nbesar di dunia?',

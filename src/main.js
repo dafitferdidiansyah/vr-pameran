@@ -178,6 +178,27 @@ for (let i = 0; i < 10; i++) {
   crystals.push(mesh);
 }
 
+// 7b. Floating Holo-Planet on the left side
+const holoPlanet = new THREE.Group();
+holoPlanet.position.set(-1.85, 1.45, -1.1);
+scene.add(holoPlanet);
+
+const planetCore = new THREE.Mesh(
+  new THREE.IcosahedronGeometry(0.32, 2),
+  new THREE.MeshStandardMaterial({
+    color: 0x0ea5e9,
+    emissive: 0x0369a1,
+    emissiveIntensity: 0.7,
+    wireframe: true,
+  })
+);
+const planetRing = new THREE.Mesh(
+  new THREE.TorusGeometry(0.52, 0.02, 12, 48),
+  new THREE.MeshBasicMaterial({ color: 0xe879f9 })
+);
+planetRing.rotation.x = Math.PI / 2.6;
+holoPlanet.add(planetCore, planetRing);
+
 // VR Controllers (Quest 2 / 3S) + Quiz Raycasting + Teleport + Skills
 const quiz = createQuizPanel(scene);
 const skills = createSkillSystem(scene);
@@ -227,12 +248,7 @@ for (let i = 0; i < 2; i++) {
   });
   controller.addEventListener('selectstart', () => handleControllerSelect(controller));
   controller.addEventListener('squeezestart', () => {
-    if (controller.userData.handedness === 'left') {
-      const floorHits = getRayHits(controller.matrixWorld, [floor]);
-      skills.castMeteor(floorHits.length > 0 ? floorHits[0].point : new THREE.Vector3(0, 0.1, -0.5));
-    } else {
-      skills.castLaser(controller.matrixWorld);
-    }
+    skills.castLaser(controller.matrixWorld);
   });
   playerRig.add(controller);
   controllers.push(controller);
@@ -280,8 +296,11 @@ function loadVrmFromUrl(url) {
     },
     (progress) => {
       if (progress.total > 0) {
-        const pct = Math.round((progress.loaded / progress.total) * 100);
+        const pct = Math.min(99, Math.round((progress.loaded / progress.total) * 100));
         statusEl.textContent = `Memuat model VRM... ${pct}%`;
+      } else {
+        const mb = (progress.loaded / (1024 * 1024)).toFixed(1);
+        statusEl.textContent = `Memuat model VRM... ${mb} MB`;
       }
     },
     (err) => {
@@ -357,6 +376,8 @@ renderer.setAnimationLoop(() => {
   stars.rotation.y = elapsed * 0.015;
   portalOuter.rotation.z = elapsed * 0.25;
   portalInner.rotation.z = -elapsed * 0.4;
+  holoPlanet.rotation.y = elapsed * 0.5;
+  holoPlanet.position.y = 1.45 + Math.sin(elapsed * 1.3) * 0.08;
   skills.update(delta);
 
   for (const c of crystals) {
