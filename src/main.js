@@ -247,6 +247,7 @@ for (let i = 0; i < 2; i++) {
   controller.add(new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0x38bdf8 })));
   controller.addEventListener('connected', (e) => {
     controller.userData.handedness = e.data.handedness;
+    controller.userData.gamepad = e.data.gamepad;
   });
   controller.addEventListener('selectstart', () => handleControllerSelect(controller));
   controller.addEventListener('squeezestart', () => {
@@ -290,8 +291,9 @@ function loadVrmFromUrl(url) {
       const vrm = gltf.userData.vrm;
       VRMUtils.removeUnnecessaryVertices(gltf.scene);
       VRMUtils.removeUnnecessaryJoints(gltf.scene);
+      VRMUtils.rotateVRM0(vrm);
       vrm.scene.position.set(0, 0.1, 0);
-      vrm.scene.rotation.y = Math.PI; // Face viewer / mirror
+      vrm.scene.rotation.y = 0; // Face +Z (desktop camera)
       scene.add(vrm.scene);
       currentVrm = vrm;
       statusEl.textContent = 'Siap! Klik ENTER VR & lihat ke cermin.';
@@ -345,6 +347,31 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
+// Helper: VR Thumbstick Locomotion (Left = Move, Right = Turn)
+const _moveDir = new THREE.Vector3();
+const _camEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+function updateLocomotion(delta) {
+  const session = renderer.xr.getSession();
+  if (!session) return;
+  const xrCam = renderer.xr.getCamera();
+  _camEuler.setFromQuaternion(xrCam.quaternion, 'YXZ');
+
+  for (const source of session.inputSources) {
+    const gp = source.gamepad;
+    if (!gp || gp.axes.length < 4) continue;
+    const axX = Math.abs(gp.axes[2]) > 0.15 ? gp.axes[2] : 0;
+    const axY = Math.abs(gp.axes[3]) > 0.15 ? gp.axes[3] : 0;
+
+    if (source.handedness === 'left' && (axX !== 0 || axY !== 0)) {
+      _moveDir.set(axX, 0, axY).applyAxisAngle(new THREE.Vector3(0, 1, 0), _camEuler.y);
+      playerRig.position.addScaledVector(_moveDir, 2.4 * delta);
+    } else if (source.handedness === 'right' && axX !== 0) {
+      playerRig.rotation.y -= axX * 1.8 * delta;
+    }
+  }
+}
+
 // Helper: aim VRM arm bone toward controller using proper T-pose rest axis
 const _targetPos = new THREE.Vector3();
 const _bonePos = new THREE.Vector3();
@@ -391,8 +418,11 @@ renderer.setAnimationLoop(() => {
 
   if (currentVrm) {
     if (renderer.xr.isPresenting) {
+      updateLocomotion(delta);
+
       // Teleport marker preview
-      const floorHits = getRayHits(controllers[1].matrixWorld, [floor]);
+      const rightCtrl = controllers.find((c) => c.userData.handedness === 'right') || controllers[1];
+      const floorHits = getRayHits(rightCtrl.matrixWorld, [floor]);
       if (floorHits.length > 0) {
         teleportMarker.position.set(floorHits[0].point.x, 0.02, floorHits[0].point.z);
         teleportMarker.visible = true;
@@ -400,14 +430,15 @@ renderer.setAnimationLoop(() => {
         teleportMarker.visible = false;
       }
 
-      // Be the VRM character in VR: face mirror (-Z) and convert head/arm rotations to VRM local space
+      // Be the VRM character in VR: body follows playerRig + camera yaw, head & arms follow Quest
       const xrCam = renderer.xr.getCamera();
+      _camEuler.setFromQuaternion(xrCam.quaternion, 'YXZ');
       currentVrm.scene.position.set(
         playerRig.position.x + xrCam.position.x,
         0.1,
         playerRig.position.z + xrCam.position.z
       );
-      currentVrm.scene.rotation.y = 0;
+      currentVrm.scene.rotation.y = _camEuler.y + Math.PI;
 
       const head = currentVrm.humanoid?.getNormalizedBoneNode('head');
       if (head && head.parent) {
@@ -416,12 +447,11 @@ renderer.setAnimationLoop(() => {
       }
 
       const leftCtrl = controllers.find((c) => c.userData.handedness === 'left') || controllers[0];
-      const rightCtrl = controllers.find((c) => c.userData.handedness === 'right') || controllers[1];
       aimArm(currentVrm.humanoid?.getNormalizedBoneNode('leftUpperArm'), leftCtrl, true);
       aimArm(currentVrm.humanoid?.getNormalizedBoneNode('rightUpperArm'), rightCtrl, false);
     } else {
       teleportMarker.visible = false;
-      currentVrm.scene.rotation.y = Math.PI;
+      currentVrm.scene.rotation.y = 0;
       // Desktop idle animation
       currentVrm.scene.position.set(0, 0.1, 0);
       const spine = currentVrm.humanoid?.getNormalizedBoneNode('spine');
