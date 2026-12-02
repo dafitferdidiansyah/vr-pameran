@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { VRButton } from 'three/examples/jsm/webxr/VRButton.js';
 import { XRControllerModelFactory } from 'three/examples/jsm/webxr/XRControllerModelFactory.js';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 
@@ -12,7 +13,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x050711);
 scene.fog = new THREE.FogExp2(0x050711, 0.025);
 
-const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 150);
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.22, 150);
 camera.position.set(0, 1.45, 2.5);
 
 // Renderer + WebXR
@@ -96,24 +97,41 @@ ring.rotation.x = Math.PI / 2;
 ring.position.y = 0.1;
 scene.add(ring);
 
-// 4. Sci-Fi Portal Rings behind character
+// 4. Mirror (Cermin) in front of user
+const mirror = new Reflector(new THREE.PlaneGeometry(2.2, 2.4), {
+  clipBias: 0.003,
+  textureWidth: 1024,
+  textureHeight: 1024,
+  color: 0x8899aa,
+});
+mirror.position.set(0, 1.3, -1.65);
+scene.add(mirror);
+
+const mirrorFrame = new THREE.Mesh(
+  new THREE.BoxGeometry(2.32, 2.52, 0.06),
+  new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+);
+mirrorFrame.position.set(0, 1.3, -1.69);
+scene.add(mirrorFrame);
+
+// 5. Sci-Fi Portal Rings behind mirror
 const portalGroup = new THREE.Group();
-portalGroup.position.set(0, 1.6, -2.4);
+portalGroup.position.set(0, 1.6, -2.8);
 scene.add(portalGroup);
 
 const portalOuter = new THREE.Mesh(
-  new THREE.TorusGeometry(2.1, 0.045, 16, 80),
+  new THREE.TorusGeometry(2.3, 0.045, 16, 80),
   new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
 );
 portalGroup.add(portalOuter);
 
 const portalInner = new THREE.Mesh(
-  new THREE.TorusGeometry(1.75, 0.025, 16, 80),
+  new THREE.TorusGeometry(1.95, 0.025, 16, 80),
   new THREE.MeshBasicMaterial({ color: 0xe879f9 })
 );
 portalGroup.add(portalInner);
 
-// 5. Exhibition Pillars in a semi-circle
+// 6. Exhibition Pillars
 const pillarMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.3 });
 const stripMatCyan = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
 const stripMatPink = new THREE.MeshBasicMaterial({ color: 0xe879f9 });
@@ -135,7 +153,7 @@ for (let i = 0; i < 6; i++) {
   scene.add(strip);
 }
 
-// 6. Floating Holographic Crystals
+// 7. Floating Holographic Crystals
 const crystals = [];
 const crystalGeo = new THREE.OctahedronGeometry(0.18, 0);
 for (let i = 0; i < 10; i++) {
@@ -155,6 +173,7 @@ for (let i = 0; i < 10; i++) {
 }
 
 // VR Controllers (Quest 2 / 3S)
+const controllers = [];
 const controllerModelFactory = new XRControllerModelFactory();
 for (let i = 0; i < 2; i++) {
   const controller = renderer.xr.getController(i);
@@ -164,6 +183,7 @@ for (let i = 0; i < 2; i++) {
   ]);
   controller.add(new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0x38bdf8 })));
   scene.add(controller);
+  controllers.push(controller);
 
   const grip = renderer.xr.getControllerGrip(i);
   grip.add(controllerModelFactory.createControllerModel(grip));
@@ -182,10 +202,10 @@ loader.load(
     VRMUtils.removeUnnecessaryVertices(gltf.scene);
     VRMUtils.removeUnnecessaryJoints(gltf.scene);
     vrm.scene.position.set(0, 0.1, 0);
-    vrm.scene.rotation.y = Math.PI;
+    vrm.scene.rotation.y = Math.PI; // Face viewer / mirror
     scene.add(vrm.scene);
     currentVrm = vrm;
-    statusEl.textContent = 'Siap! Klik ENTER VR di Quest Browser.';
+    statusEl.textContent = 'Siap! Klik ENTER VR & lihat ke cermin.';
   },
   (progress) => {
     if (progress.total > 0) {
@@ -207,6 +227,17 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
+// Helper: aim arm bone toward controller
+const _targetPos = new THREE.Vector3();
+const _bonePos = new THREE.Vector3();
+function aimArm(bone, controller) {
+  if (!bone || !controller) return;
+  controller.getWorldPosition(_targetPos);
+  bone.getWorldPosition(_bonePos);
+  if (_targetPos.lengthSq() < 0.0001) return;
+  bone.lookAt(_targetPos);
+}
+
 // Animation Loop
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
@@ -224,10 +255,26 @@ renderer.setAnimationLoop(() => {
   }
 
   if (currentVrm) {
-    const spine = currentVrm.humanoid?.getNormalizedBoneNode('spine');
-    if (spine) spine.rotation.x = Math.sin(elapsed * 1.8) * 0.02;
-    const head = currentVrm.humanoid?.getNormalizedBoneNode('head');
-    if (head) head.rotation.y = Math.sin(elapsed * 0.7) * 0.08;
+    if (renderer.xr.isPresenting) {
+      // Be the VRM character in VR (head + hands follow Quest)
+      const xrCam = renderer.xr.getCamera();
+      currentVrm.scene.position.set(xrCam.position.x, 0.1, xrCam.position.z);
+      currentVrm.scene.rotation.y = Math.PI;
+
+      const head = currentVrm.humanoid?.getNormalizedBoneNode('head');
+      if (head) {
+        head.quaternion.copy(xrCam.quaternion);
+      }
+      aimArm(currentVrm.humanoid?.getNormalizedBoneNode('leftUpperArm'), controllers[0]);
+      aimArm(currentVrm.humanoid?.getNormalizedBoneNode('rightUpperArm'), controllers[1]);
+    } else {
+      // Desktop idle animation
+      currentVrm.scene.position.set(0, 0.1, 0);
+      const spine = currentVrm.humanoid?.getNormalizedBoneNode('spine');
+      if (spine) spine.rotation.x = Math.sin(elapsed * 1.8) * 0.02;
+      const head = currentVrm.humanoid?.getNormalizedBoneNode('head');
+      if (head) head.rotation.y = Math.sin(elapsed * 0.7) * 0.08;
+    }
     currentVrm.update(delta);
   }
 
