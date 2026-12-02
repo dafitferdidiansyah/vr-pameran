@@ -291,9 +291,19 @@ function loadVrmFromUrl(url) {
 
 loadVrmFromUrl('./model.vrm');
 
+const avButtons = document.querySelectorAll('.av-btn');
+avButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    avButtons.forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    loadVrmFromUrl(btn.dataset.vrm);
+  });
+});
+
 document.getElementById('vrm-input')?.addEventListener('change', (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
+  avButtons.forEach((b) => b.classList.remove('active'));
   const blobUrl = URL.createObjectURL(file);
   loadVrmFromUrl(blobUrl);
 });

@@ -3,30 +3,54 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pameran VR - Prodi</title>
+  <title>VR Exhibition // Prodi</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { overflow: hidden; background: #0b0e17; font-family: system-ui, sans-serif; color: #fff; }
+    body { overflow: hidden; background: #050711; font-family: 'Segoe UI', system-ui, sans-serif; color: #f4f4f5; }
     #hud {
-      position: fixed; top: 16px; left: 16px; z-index: 10;
-      background: rgba(11, 14, 23, 0.78); backdrop-filter: blur(8px);
-      border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 12px;
-      padding: 12px 16px; max-width: 320px; pointer-events: none;
+      position: fixed; top: 18px; left: 18px; z-index: 10;
+      background: #09090b; border: 1px solid #27272a;
+      border-left: 3px solid #f97316;
+      padding: 12px 14px; width: 290px;
     }
-    #hud h1 { font-size: 15px; font-weight: 700; margin-bottom: 4px; color: #7dd3fc; }
-    #hud p { font-size: 12px; line-height: 1.4; color: #cbd5e1; }
-    #status { margin-top: 6px; font-size: 12px; color: #34d399; font-weight: 600; }
+    .tag {
+      font-family: ui-monospace, monospace; font-size: 10px; letter-spacing: 0.12em;
+      color: #f97316; text-transform: uppercase; margin-bottom: 4px;
+    }
+    #hud h1 { font-size: 15px; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 4px; }
+    #status { font-family: ui-monospace, monospace; font-size: 11px; color: #a1a1aa; margin-bottom: 10px; }
+    .avatar-row { display: flex; gap: 6px; margin-bottom: 8px; }
+    .av-btn {
+      flex: 1; padding: 6px 0; background: #18181b; color: #d4d4d8;
+      border: 1px solid #27272a; font-family: ui-monospace, monospace; font-size: 11px;
+      cursor: pointer; transition: 0.15s;
+    }
+    .av-btn:hover { border-color: #f97316; color: #fff; }
+    .av-btn.active { background: #f97316; color: #09090b; border-color: #f97316; font-weight: 700; }
+    .upload-btn {
+      display: block; text-align: center; padding: 5px 8px;
+      background: transparent; border: 1px dashed #3f3f46; color: #a1a1aa;
+      font-family: ui-monospace, monospace; font-size: 11px; cursor: pointer;
+    }
+    .upload-btn:hover { border-color: #d4d4d8; color: #fff; }
+    .hint { margin-top: 8px; font-size: 11px; color: #71717a; line-height: 1.35; }
   </style>
 </head>
 <body>
   <div id="hud">
-    <h1>Pameran VR Interaktif</h1>
-    <p>Buka di Meta Quest Browser, lalu klik tombol <b>ENTER VR</b> di bawah.</p>
-    <div id="status">Memuat model VRM...</div>
-    <label style="display:inline-block;margin-top:8px;padding:5px 10px;background:#0284c7;border-radius:6px;font-size:12px;cursor:pointer;pointer-events:auto;">
-      Ganti Karakter (.vrm)
+    <div class="tag">WebXR // Meta Quest</div>
+    <h1>Pameran VR Prodi</h1>
+    <div id="status">Loading model...</div>
+    <div class="avatar-row">
+      <button class="av-btn active" data-vrm="./model.vrm">AV-01</button>
+      <button class="av-btn" data-vrm="./model2.vrm">AV-02</button>
+      <button class="av-btn" data-vrm="./model3.vrm">AV-03</button>
+    </div>
+    <label class="upload-btn">
+      + UPLOAD .VRM LAIN
       <input id="vrm-input" type="file" accept=".vrm" style="display:none;" />
     </label>
+    <div class="hint">Klik <b>ENTER VR</b> di bawah. Trigger: Kuis/Teleport · Grip: Laser/Meteor</div>
   </div>
   <script type="module" src="/src/main.js"></script>
 </body>
