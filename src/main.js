@@ -9,11 +9,11 @@ const statusEl = document.getElementById('status');
 
 // Scene & Camera
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0b0e17);
-scene.fog = new THREE.FogExp2(0x0b0e17, 0.045);
+scene.background = new THREE.Color(0x050711);
+scene.fog = new THREE.FogExp2(0x050711, 0.025);
 
-const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 100);
-camera.position.set(0, 1.45, 2.2);
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 150);
+camera.position.set(0, 1.45, 2.5);
 
 // Renderer + WebXR
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -21,6 +21,8 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.xr.enabled = true;
 renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
 document.body.appendChild(renderer.domElement);
 document.body.appendChild(VRButton.createButton(renderer));
 
@@ -30,36 +32,127 @@ controls.target.set(0, 1.15, 0);
 controls.enableDamping = true;
 
 // Lighting
-scene.add(new THREE.HemisphereLight(0xa5f3fc, 0x1e1b4b, 1.1));
+scene.add(new THREE.HemisphereLight(0x7dd3fc, 0x1e1b4b, 0.9));
 
-const dirLight = new THREE.DirectionalLight(0xffffff, 1.8);
-dirLight.position.set(2, 4, 3);
-dirLight.castShadow = true;
-scene.add(dirLight);
+const keyLight = new THREE.DirectionalLight(0xffffff, 1.8);
+keyLight.position.set(2, 5, 3);
+keyLight.castShadow = true;
+scene.add(keyLight);
 
-const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.2);
-rimLight.position.set(-2, 2.5, -3);
-scene.add(rimLight);
+const cyanLight = new THREE.PointLight(0x38bdf8, 4, 15);
+cyanLight.position.set(-3, 2.5, -2);
+scene.add(cyanLight);
 
-// Exhibition Stage
-const grid = new THREE.GridHelper(24, 24, 0x38bdf8, 0x1e293b);
+const magentaLight = new THREE.PointLight(0xe879f9, 4, 15);
+magentaLight.position.set(3, 2.5, -2);
+scene.add(magentaLight);
+
+// 1. Starfield Sky
+const starCount = 1400;
+const starPos = new Float32Array(starCount * 3);
+for (let i = 0; i < starCount; i++) {
+  const r = 25 + Math.random() * 55;
+  const theta = Math.random() * Math.PI * 2;
+  const phi = Math.acos(2 * Math.random() - 1);
+  starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+  starPos[i * 3 + 1] = Math.abs(r * Math.cos(phi)) + 1;
+  starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+}
+const starGeo = new THREE.BufferGeometry();
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+const stars = new THREE.Points(
+  starGeo,
+  new THREE.PointsMaterial({ color: 0xe0f2fe, size: 0.16, transparent: true, opacity: 0.85 })
+);
+scene.add(stars);
+
+// 2. Floor & Grid
+const floor = new THREE.Mesh(
+  new THREE.CircleGeometry(28, 64),
+  new THREE.MeshStandardMaterial({ color: 0x070b14, metalness: 0.8, roughness: 0.35 })
+);
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+const grid = new THREE.GridHelper(32, 32, 0x38bdf8, 0x1e293b);
+grid.position.y = 0.005;
 scene.add(grid);
 
+// 3. Main Podium
 const podium = new THREE.Mesh(
-  new THREE.CylinderGeometry(1.1, 1.2, 0.08, 48),
-  new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.25 })
+  new THREE.CylinderGeometry(1.15, 1.3, 0.1, 48),
+  new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.75, roughness: 0.25 })
 );
-podium.position.y = 0.04;
+podium.position.y = 0.05;
 podium.receiveShadow = true;
 scene.add(podium);
 
 const ring = new THREE.Mesh(
-  new THREE.TorusGeometry(1.12, 0.018, 16, 64),
+  new THREE.TorusGeometry(1.18, 0.02, 16, 64),
   new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
 );
 ring.rotation.x = Math.PI / 2;
-ring.position.y = 0.08;
+ring.position.y = 0.1;
 scene.add(ring);
+
+// 4. Sci-Fi Portal Rings behind character
+const portalGroup = new THREE.Group();
+portalGroup.position.set(0, 1.6, -2.4);
+scene.add(portalGroup);
+
+const portalOuter = new THREE.Mesh(
+  new THREE.TorusGeometry(2.1, 0.045, 16, 80),
+  new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+);
+portalGroup.add(portalOuter);
+
+const portalInner = new THREE.Mesh(
+  new THREE.TorusGeometry(1.75, 0.025, 16, 80),
+  new THREE.MeshBasicMaterial({ color: 0xe879f9 })
+);
+portalGroup.add(portalInner);
+
+// 5. Exhibition Pillars in a semi-circle
+const pillarMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.3 });
+const stripMatCyan = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+const stripMatPink = new THREE.MeshBasicMaterial({ color: 0xe879f9 });
+
+for (let i = 0; i < 6; i++) {
+  const angle = -Math.PI * 0.8 + (i / 5) * Math.PI * 0.6 + Math.PI;
+  const radius = 5.5;
+  const px = Math.sin(angle) * radius;
+  const pz = Math.cos(angle) * radius;
+
+  const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.35, 4.2, 0.35), pillarMat);
+  pillar.position.set(px, 2.1, pz);
+  pillar.lookAt(0, 2.1, 0);
+  scene.add(pillar);
+
+  const strip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 3.8, 0.38), i % 2 === 0 ? stripMatCyan : stripMatPink);
+  strip.position.set(px, 2.1, pz);
+  strip.lookAt(0, 2.1, 0);
+  scene.add(strip);
+}
+
+// 6. Floating Holographic Crystals
+const crystals = [];
+const crystalGeo = new THREE.OctahedronGeometry(0.18, 0);
+for (let i = 0; i < 10; i++) {
+  const mat = new THREE.MeshStandardMaterial({
+    color: i % 2 === 0 ? 0x38bdf8 : 0xe879f9,
+    emissive: i % 2 === 0 ? 0x0284c7 : 0xa21caf,
+    emissiveIntensity: 0.8,
+    wireframe: i % 3 === 0,
+  });
+  const mesh = new THREE.Mesh(crystalGeo, mat);
+  const a = (i / 10) * Math.PI * 2;
+  const r = 3.2 + (i % 3) * 1.1;
+  mesh.position.set(Math.cos(a) * r, 1.2 + (i % 4) * 0.55, Math.sin(a) * r);
+  mesh.userData = { baseY: mesh.position.y, speed: 0.8 + (i % 3) * 0.4, offset: i };
+  scene.add(mesh);
+  crystals.push(mesh);
+}
 
 // VR Controllers (Quest 2 / 3S)
 const controllerModelFactory = new XRControllerModelFactory();
@@ -88,8 +181,8 @@ loader.load(
     const vrm = gltf.userData.vrm;
     VRMUtils.removeUnnecessaryVertices(gltf.scene);
     VRMUtils.removeUnnecessaryJoints(gltf.scene);
-    vrm.scene.position.set(0, 0.08, 0);
-    vrm.scene.rotation.y = Math.PI; // Face viewer
+    vrm.scene.position.set(0, 0.1, 0);
+    vrm.scene.rotation.y = Math.PI;
     scene.add(vrm.scene);
     currentVrm = vrm;
     statusEl.textContent = 'Siap! Klik ENTER VR di Quest Browser.';
@@ -114,14 +207,23 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-// Animation Loop (WebXR compatible)
+// Animation Loop
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const delta = clock.getDelta();
   const elapsed = clock.elapsedTime;
 
+  stars.rotation.y = elapsed * 0.015;
+  portalOuter.rotation.z = elapsed * 0.25;
+  portalInner.rotation.z = -elapsed * 0.4;
+
+  for (const c of crystals) {
+    c.position.y = c.userData.baseY + Math.sin(elapsed * c.userData.speed + c.userData.offset) * 0.22;
+    c.rotation.y = elapsed * 0.8 + c.userData.offset;
+    c.rotation.x = elapsed * 0.4;
+  }
+
   if (currentVrm) {
-    // Subtle idle breathing & sway
     const spine = currentVrm.humanoid?.getNormalizedBoneNode('spine');
     if (spine) spine.rotation.x = Math.sin(elapsed * 1.8) * 0.02;
     const head = currentVrm.humanoid?.getNormalizedBoneNode('head');
