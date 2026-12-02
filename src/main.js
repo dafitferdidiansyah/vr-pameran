@@ -6,6 +6,7 @@ import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { createQuizPanel } from './quiz.js';
+import { createSkillSystem } from './skills.js';
 
 const statusEl = document.getElementById('status');
 
@@ -177,8 +178,9 @@ for (let i = 0; i < 10; i++) {
   crystals.push(mesh);
 }
 
-// VR Controllers (Quest 2 / 3S) + Quiz Raycasting + Teleport
+// VR Controllers (Quest 2 / 3S) + Quiz Raycasting + Teleport + Skills
 const quiz = createQuizPanel(scene);
+const skills = createSkillSystem(scene);
 const raycaster = new THREE.Raycaster();
 const tempMatrix = new THREE.Matrix4();
 
@@ -221,6 +223,14 @@ for (let i = 0; i < 2; i++) {
   ]);
   controller.add(new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0x38bdf8 })));
   controller.addEventListener('selectstart', () => handleControllerSelect(controller));
+  controller.addEventListener('squeezestart', () => {
+    if (i === 0) {
+      const floorHits = getRayHits(controller.matrixWorld, [floor]);
+      skills.castMeteor(floorHits.length > 0 ? floorHits[0].point : new THREE.Vector3(0, 0.1, -0.5));
+    } else {
+      skills.castLaser(controller.matrixWorld);
+    }
+  });
   playerRig.add(controller);
   controllers.push(controller);
 
@@ -242,35 +252,57 @@ window.addEventListener('click', (e) => {
   }
 });
 
-// Load VRM Model
+// Load VRM Model (default + custom file picker)
 let currentVrm = null;
 const loader = new GLTFLoader();
 loader.register((parser) => new VRMLoaderPlugin(parser));
 
-loader.load(
-  './model.vrm',
-  (gltf) => {
-    const vrm = gltf.userData.vrm;
-    VRMUtils.removeUnnecessaryVertices(gltf.scene);
-    VRMUtils.removeUnnecessaryJoints(gltf.scene);
-    vrm.scene.position.set(0, 0.1, 0);
-    vrm.scene.rotation.y = Math.PI; // Face viewer / mirror
-    scene.add(vrm.scene);
-    currentVrm = vrm;
-    statusEl.textContent = 'Siap! Klik ENTER VR & lihat ke cermin.';
-  },
-  (progress) => {
-    if (progress.total > 0) {
-      const pct = Math.round((progress.loaded / progress.total) * 100);
-      statusEl.textContent = `Memuat model VRM... ${pct}%`;
+function loadVrmFromUrl(url) {
+  statusEl.style.color = '#34d399';
+  statusEl.textContent = 'Memuat model VRM...';
+  loader.load(
+    url,
+    (gltf) => {
+      if (currentVrm) {
+        scene.remove(currentVrm.scene);
+      }
+      const vrm = gltf.userData.vrm;
+      VRMUtils.removeUnnecessaryVertices(gltf.scene);
+      VRMUtils.removeUnnecessaryJoints(gltf.scene);
+      vrm.scene.position.set(0, 0.1, 0);
+      vrm.scene.rotation.y = Math.PI; // Face viewer / mirror
+      scene.add(vrm.scene);
+      currentVrm = vrm;
+      statusEl.textContent = 'Siap! Klik ENTER VR & lihat ke cermin.';
+    },
+    (progress) => {
+      if (progress.total > 0) {
+        const pct = Math.round((progress.loaded / progress.total) * 100);
+        statusEl.textContent = `Memuat model VRM... ${pct}%`;
+      }
+    },
+    (err) => {
+      console.error(err);
+      statusEl.style.color = '#f87171';
+      statusEl.textContent = 'Gagal memuat model VRM';
     }
-  },
-  (err) => {
-    console.error(err);
-    statusEl.style.color = '#f87171';
-    statusEl.textContent = 'Gagal memuat model.vrm';
-  }
-);
+  );
+}
+
+loadVrmFromUrl('./model.vrm');
+
+document.getElementById('vrm-input')?.addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const blobUrl = URL.createObjectURL(file);
+  loadVrmFromUrl(blobUrl);
+});
+
+// Desktop keyboard shortcuts for testing skills (L = Laser, M = Meteor)
+window.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() === 'l') skills.castLaser(camera.matrixWorld);
+  if (e.key.toLowerCase() === 'm') skills.castMeteor(new THREE.Vector3(0, 0.1, -0.5));
+});
 
 // Resize
 window.addEventListener('resize', () => {
@@ -299,6 +331,7 @@ renderer.setAnimationLoop(() => {
   stars.rotation.y = elapsed * 0.015;
   portalOuter.rotation.z = elapsed * 0.25;
   portalInner.rotation.z = -elapsed * 0.4;
+  skills.update(delta);
 
   for (const c of crystals) {
     c.position.y = c.userData.baseY + Math.sin(elapsed * c.userData.speed + c.userData.offset) * 0.22;

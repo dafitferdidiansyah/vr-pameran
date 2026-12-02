@@ -15,6 +15,14 @@ Aplikasi WebXR berbasis **Three.js** + **@pixiv/three-vrm** untuk pameran VR. Pe
 - **Gerakkan controller**: Menggerakkan lengan avatar VRM.
 - **Trigger ke Panel Kuis**: Memilih jawaban A / B / C.
 - **Trigger ke Lantai**: Teleport ke titik lingkaran hijau.
+- **Grip (Squeeze) Controller Kanan**: Tembak **Laser Beam**.
+- **Grip (Squeeze) Controller Kiri**: Panggil **Meteor** jatuh ke lantai + shockwave.
+- **Tombol `Ganti Karakter (.vrm)`** di layar awal: Upload file `.vrm` lain langsung dari Quest/laptop tanpa deploy ulang.
+
+## Kontrol Testing di Laptop (Non-VR)
+- **Mouse Klik**: Pilih jawaban kuis 3D.
+- **Tombol `L`**: Tembak Laser Beam.
+- **Tombol `M`**: Panggil Meteor.
 
 ## Menjalankan Lokal (Laptop)
 ```powershell
