@@ -1,13 +1,33 @@
 import * as THREE from 'three';
 
+function createAsteroidGeometry() {
+  const geo = new THREE.IcosahedronGeometry(0.38, 2);
+  const pos = geo.attributes.position;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    const noise =
+      Math.sin(v.x * 7.5) * Math.cos(v.y * 6.2) * Math.sin(v.z * 8.1) * 0.11 +
+      Math.cos(v.x * 14 + v.z * 11) * 0.04;
+    v.multiplyScalar(1 + noise);
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export function createSkillSystem(scene) {
   const activeLasers = [];
   const activeMeteors = [];
   const shockwaves = [];
+  const trails = [];
 
   const laserGeo = new THREE.CylinderGeometry(0.025, 0.025, 12, 8);
   laserGeo.rotateX(Math.PI / 2);
   laserGeo.translate(0, 0, -6);
+
+  const asteroidGeo = createAsteroidGeometry();
+  const trailGeo = new THREE.SphereGeometry(0.12, 8, 8);
 
   function castLaser(originMatrix) {
     const mat = new THREE.MeshBasicMaterial({
@@ -25,27 +45,28 @@ export function createSkillSystem(scene) {
   function castMeteor(targetPos = new THREE.Vector3(0, 0.1, -0.5)) {
     const group = new THREE.Group();
     const rock = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(0.35, 1),
+      asteroidGeo,
       new THREE.MeshStandardMaterial({
-        color: 0x7c2d12,
+        color: 0x3f2e26,
         emissive: 0xea580c,
-        emissiveIntensity: 1.5,
-        roughness: 0.8,
+        emissiveIntensity: 0.9,
+        roughness: 0.85,
+        flatShading: true,
       })
     );
     const aura = new THREE.Mesh(
-      new THREE.SphereGeometry(0.48, 16, 16),
-      new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.45 })
+      new THREE.SphereGeometry(0.5, 16, 16),
+      new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.35 })
     );
     group.add(rock, aura);
     group.position.set(targetPos.x + (Math.random() - 0.5) * 2, 7.5, targetPos.z - 2);
     scene.add(group);
-    activeMeteors.push({ mesh: group, target: targetPos.clone(), speed: 9 });
+    activeMeteors.push({ mesh: group, target: targetPos.clone(), speed: 9.5, trailTimer: 0 });
   }
 
   function spawnShockwave(pos) {
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.2, 0.35, 32),
+      new THREE.RingGeometry(0.2, 0.38, 32),
       new THREE.MeshBasicMaterial({ color: 0xf97316, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
     );
     ring.rotation.x = -Math.PI / 2;
@@ -79,6 +100,31 @@ export function createSkillSystem(scene) {
         m.mesh.position.addScaledVector(dir, m.speed * delta);
         m.mesh.rotation.x += delta * 4;
         m.mesh.rotation.y += delta * 3;
+
+        m.trailTimer += delta;
+        if (m.trailTimer > 0.03) {
+          m.trailTimer = 0;
+          const p = new THREE.Mesh(
+            trailGeo,
+            new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.7 })
+          );
+          p.position.copy(m.mesh.position);
+          scene.add(p);
+          trails.push({ mesh: p, life: 0.35 });
+        }
+      }
+    }
+
+    for (let i = trails.length - 1; i >= 0; i--) {
+      const t = trails[i];
+      t.life -= delta;
+      const ratio = Math.max(0, t.life / 0.35);
+      t.mesh.scale.setScalar(ratio);
+      t.mesh.material.opacity = ratio * 0.7;
+      if (t.life <= 0) {
+        scene.remove(t.mesh);
+        t.mesh.material.dispose();
+        trails.splice(i, 1);
       }
     }
 
