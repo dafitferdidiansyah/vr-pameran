@@ -7,6 +7,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { createQuizPanel } from './quiz.js';
 import { createSkillSystem } from './skills.js';
+import { createKunaiGame } from './kunai.js';
 
 const statusEl = document.getElementById('status');
 
@@ -199,9 +200,10 @@ const planetRing = new THREE.Mesh(
 planetRing.rotation.x = Math.PI / 2.6;
 holoPlanet.add(planetCore, planetRing);
 
-// VR Controllers (Quest 2 / 3S) + Quiz Raycasting + Teleport + Skills
+// VR Controllers (Quest 2 / 3S) + Quiz Raycasting + Teleport + Skills + Kunai
 const quiz = createQuizPanel(scene);
 const skills = createSkillSystem(scene);
+const kunaiGame = createKunaiGame(scene);
 const raycaster = new THREE.Raycaster();
 const tempMatrix = new THREE.Matrix4();
 
@@ -248,7 +250,7 @@ for (let i = 0; i < 2; i++) {
   });
   controller.addEventListener('selectstart', () => handleControllerSelect(controller));
   controller.addEventListener('squeezestart', () => {
-    skills.castLaser(controller.matrixWorld);
+    kunaiGame.throwKunai(controller.matrixWorld);
   });
   playerRig.add(controller);
   controllers.push(controller);
@@ -330,10 +332,10 @@ document.getElementById('vrm-input')?.addEventListener('change', (e) => {
   loadVrmFromUrl(blobUrl);
 });
 
-// Desktop keyboard shortcuts for testing skills (L = Laser, M = Meteor)
+// Desktop keyboard shortcuts for testing (L = Laser, K = Lempar Kunai)
 window.addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() === 'l') skills.castLaser(camera.matrixWorld);
-  if (e.key.toLowerCase() === 'm') skills.castMeteor(new THREE.Vector3(0, 0.1, -0.5));
+  if (e.key.toLowerCase() === 'k') kunaiGame.throwKunai(camera.matrixWorld);
 });
 
 // Resize
@@ -379,6 +381,7 @@ renderer.setAnimationLoop(() => {
   holoPlanet.rotation.y = elapsed * 0.5;
   holoPlanet.position.y = 1.45 + Math.sin(elapsed * 1.3) * 0.08;
   skills.update(delta);
+  kunaiGame.update(delta);
 
   for (const c of crystals) {
     c.position.y = c.userData.baseY + Math.sin(elapsed * c.userData.speed + c.userData.offset) * 0.22;
