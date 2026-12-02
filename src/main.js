@@ -5,6 +5,7 @@ import { XRControllerModelFactory } from 'three/examples/jsm/webxr/XRControllerM
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+import { createQuizPanel } from './quiz.js';
 
 const statusEl = document.getElementById('status');
 
@@ -172,7 +173,21 @@ for (let i = 0; i < 10; i++) {
   crystals.push(mesh);
 }
 
-// VR Controllers (Quest 2 / 3S)
+// VR Controllers (Quest 2 / 3S) + Quiz Raycasting
+const quiz = createQuizPanel(scene);
+const raycaster = new THREE.Raycaster();
+const tempMatrix = new THREE.Matrix4();
+
+function checkQuizHit(rayOriginMatrix) {
+  tempMatrix.identity().extractRotation(rayOriginMatrix);
+  raycaster.ray.origin.setFromMatrixPosition(rayOriginMatrix);
+  raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
+  const hits = raycaster.intersectObjects(quiz.btnMeshes, false);
+  if (hits.length > 0) {
+    quiz.selectOption(hits[0].object.userData.quizIndex);
+  }
+}
+
 const controllers = [];
 const controllerModelFactory = new XRControllerModelFactory();
 for (let i = 0; i < 2; i++) {
@@ -182,6 +197,7 @@ for (let i = 0; i < 2; i++) {
     new THREE.Vector3(0, 0, -2.5),
   ]);
   controller.add(new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0x38bdf8 })));
+  controller.addEventListener('selectstart', () => checkQuizHit(controller.matrixWorld));
   scene.add(controller);
   controllers.push(controller);
 
@@ -189,6 +205,19 @@ for (let i = 0; i < 2; i++) {
   grip.add(controllerModelFactory.createControllerModel(grip));
   scene.add(grip);
 }
+
+// Desktop mouse click for testing quiz without VR
+const pointer = new THREE.Vector2();
+window.addEventListener('click', (e) => {
+  if (renderer.xr.isPresenting) return;
+  pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+  pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(quiz.btnMeshes, false);
+  if (hits.length > 0) {
+    quiz.selectOption(hits[0].object.userData.quizIndex);
+  }
+});
 
 // Load VRM Model
 let currentVrm = null;
