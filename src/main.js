@@ -266,6 +266,11 @@ function handleControllerSelect(controller) {
     loadVrmFromUrl(avHits[0].object.userData.avatarUrl);
     return;
   }
+  const startHits = getRayHits(controller.matrixWorld, [targetRange.startBtn]);
+  if (startHits.length > 0) {
+    targetRange.startGame();
+    return;
+  }
   const targetHits = getRayHits(controller.matrixWorld, targetRange.targets);
   if (targetHits.length > 0) {
     skills.castLaser(controller.matrixWorld);
@@ -311,6 +316,11 @@ window.addEventListener('click', (e) => {
   pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
   pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
   raycaster.setFromCamera(pointer, camera);
+  const startHits = raycaster.intersectObject(targetRange.startBtn, false);
+  if (startHits.length > 0) {
+    targetRange.startGame();
+    return;
+  }
   const hits = raycaster.intersectObjects(targetRange.targets, false);
   if (hits.length > 0) {
     skills.castLaser(camera.matrixWorld);

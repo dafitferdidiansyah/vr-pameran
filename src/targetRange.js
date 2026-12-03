@@ -4,34 +4,74 @@ export function createTargetRange(scene) {
   const targets = [];
   const bursts = [];
   let score = 0;
+  let timeLeft = 60;
+  let isPlaying = false;
 
-  // Big 3D Scoreboard
+  // Big 3D Score & Timer Board
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
+  canvas.width = 640;
+  canvas.height = 140;
   const tex = new THREE.CanvasTexture(canvas);
   const board = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.8, 0.45),
+    new THREE.PlaneGeometry(2.1, 0.46),
     new THREE.MeshBasicMaterial({ map: tex })
   );
-  board.position.set(0, 2.55, -2.5);
+  board.position.set(0, 2.65, -2.5);
   scene.add(board);
 
-  function drawScore(msg = '') {
-    const ctx = canvas.getContext('2d');
+  // 3D Start / Restart Button
+  const btnCanvas = document.createElement('canvas');
+  btnCanvas.width = 320;
+  btnCanvas.height = 90;
+  const btnTex = new THREE.CanvasTexture(btnCanvas);
+  const startBtn = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.85, 0.24),
+    new THREE.MeshBasicMaterial({ map: btnTex })
+  );
+  startBtn.position.set(0, 2.22, -2.5);
+  scene.add(startBtn);
+
+  function drawButton(label, color = '#f97316') {
+    const ctx = btnCanvas.getContext('2d');
     ctx.fillStyle = '#09090b';
-    ctx.fillRect(0, 0, 512, 128);
-    ctx.strokeStyle = '#38bdf8';
+    ctx.fillRect(0, 0, 320, 90);
+    ctx.strokeStyle = color;
     ctx.lineWidth = 6;
-    ctx.strokeRect(3, 3, 506, 122);
+    ctx.strokeRect(3, 3, 314, 84);
     ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 42px ui-monospace, monospace';
+    ctx.font = 'bold 30px ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`SKOR: ${score} ${msg}`, 256, 64);
+    ctx.fillText(label, 160, 45);
+    btnTex.needsUpdate = true;
+  }
+
+  function drawBoard(msg = '') {
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#09090b';
+    ctx.fillRect(0, 0, 640, 140);
+    ctx.strokeStyle = isPlaying ? '#38bdf8' : '#f97316';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, 634, 134);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 38px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const text = msg || `SKOR: ${score}  |  WAKTU: ${Math.ceil(timeLeft)}s`;
+    ctx.fillText(text, 320, 70);
     tex.needsUpdate = true;
   }
-  drawScore();
+
+  function startGame() {
+    score = 0;
+    timeLeft = 60;
+    isPlaying = true;
+    drawBoard();
+    drawButton('RESTART (60s)', '#38bdf8');
+  }
+
+  drawBoard('TEKAN MULAI UNTUK MAIN');
+  drawButton('MULAI (60s)', '#f97316');
 
   const targetGeo = new THREE.OctahedronGeometry(0.28, 0);
   for (let i = 0; i < 6; i++) {
@@ -71,13 +111,30 @@ export function createTargetRange(scene) {
   }
 
   function hitTarget(mesh) {
+    if (!isPlaying) startGame();
     score += mesh.userData.pts || 20;
-    drawScore('(+20)');
+    drawBoard();
     spawnBurst(mesh.position, mesh.material.color);
     respawnTarget(mesh);
   }
 
+  let lastSec = 60;
   function update(delta, elapsed) {
+    if (isPlaying) {
+      timeLeft -= delta;
+      const curSec = Math.max(0, Math.ceil(timeLeft));
+      if (curSec !== lastSec) {
+        lastSec = curSec;
+        drawBoard();
+      }
+      if (timeLeft <= 0) {
+        isPlaying = false;
+        timeLeft = 0;
+        drawBoard(`WAKTU HABIS! SKOR: ${score}`);
+        drawButton('MAIN LAGI', '#34d399');
+      }
+    }
+
     for (const t of targets) {
       t.position.x = t.userData.baseX + Math.sin(elapsed * t.userData.speed + t.userData.offset) * 0.6;
       t.position.y = t.userData.baseY + Math.cos(elapsed * t.userData.speed * 0.8 + t.userData.offset) * 0.25;
@@ -100,5 +157,5 @@ export function createTargetRange(scene) {
     }
   }
 
-  return { targets, hitTarget, update };
+  return { targets, startBtn, startGame, hitTarget, update };
 }
