@@ -5,9 +5,9 @@ import { XRControllerModelFactory } from 'three/examples/jsm/webxr/XRControllerM
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
-import { createQuizPanel } from './quiz.js';
 import { createSkillSystem } from './skills.js';
 import { createKunaiGame } from './kunai.js';
+import { createTargetRange } from './targetRange.js';
 
 const statusEl = document.getElementById('status');
 
@@ -200,10 +200,10 @@ const planetRing = new THREE.Mesh(
 planetRing.rotation.x = Math.PI / 2.6;
 holoPlanet.add(planetCore, planetRing);
 
-// VR Controllers (Quest 2 / 3S) + Quiz Raycasting + Teleport + Skills + Kunai + 3D Avatar Switcher
-const quiz = createQuizPanel(scene);
+// VR Controllers (Quest 2 / 3S) + Target Range + Teleport + Kunai + 3D Avatar Switcher
 const skills = createSkillSystem(scene);
 const kunaiGame = createKunaiGame(scene);
+const targetRange = createTargetRange(scene);
 
 // 3D Avatar Switcher Panel inside VR (visible in headset)
 const avatarPanel = new THREE.Group();
@@ -266,9 +266,10 @@ function handleControllerSelect(controller) {
     loadVrmFromUrl(avHits[0].object.userData.avatarUrl);
     return;
   }
-  const quizHits = getRayHits(controller.matrixWorld, quiz.btnMeshes);
-  if (quizHits.length > 0) {
-    quiz.selectOption(quizHits[0].object.userData.quizIndex);
+  const targetHits = getRayHits(controller.matrixWorld, targetRange.targets);
+  if (targetHits.length > 0) {
+    skills.castLaser(controller.matrixWorld);
+    targetRange.hitTarget(targetHits[0].object);
     return;
   }
   const floorHits = getRayHits(controller.matrixWorld, [floor]);
@@ -303,16 +304,17 @@ for (let i = 0; i < 2; i++) {
   playerRig.add(grip);
 }
 
-// Desktop mouse click for testing quiz without VR
+// Desktop mouse click for testing target shooting without VR
 const pointer = new THREE.Vector2();
 window.addEventListener('click', (e) => {
   if (renderer.xr.isPresenting) return;
   pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
   pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
   raycaster.setFromCamera(pointer, camera);
-  const hits = raycaster.intersectObjects(quiz.btnMeshes, false);
+  const hits = raycaster.intersectObjects(targetRange.targets, false);
   if (hits.length > 0) {
-    quiz.selectOption(hits[0].object.userData.quizIndex);
+    skills.castLaser(camera.matrixWorld);
+    targetRange.hitTarget(hits[0].object);
   }
 });
 
@@ -451,6 +453,7 @@ renderer.setAnimationLoop(() => {
   holoPlanet.position.y = 1.45 + Math.sin(elapsed * 1.3) * 0.08;
   skills.update(delta);
   kunaiGame.update(delta);
+  targetRange.update(delta, elapsed);
 
   for (const c of crystals) {
     c.position.y = c.userData.baseY + Math.sin(elapsed * c.userData.speed + c.userData.offset) * 0.22;
@@ -458,55 +461,33 @@ renderer.setAnimationLoop(() => {
     c.rotation.x = elapsed * 0.4;
   }
 
-  if (currentVrm) {
-    if (renderer.xr.isPresenting) {
-      updateLocomotion(delta);
-
-      // Teleport marker preview
-      const rightCtrl = controllers.find((c) => c.userData.handedness === 'right') || controllers[1];
-      const floorHits = getRayHits(rightCtrl.matrixWorld, [floor]);
-      if (floorHits.length > 0) {
-        teleportMarker.position.set(floorHits[0].point.x, 0.02, floorHits[0].point.z);
-        teleportMarker.visible = true;
-      } else {
-        teleportMarker.visible = false;
-      }
-
-      // Be the VRM character in VR: body follows playerRig + camera yaw, head & arms follow Quest
-      const xrCam = renderer.xr.getCamera();
-      _camEuler.setFromQuaternion(xrCam.quaternion, 'YXZ');
-      currentVrm.scene.position.set(
-        playerRig.position.x + xrCam.position.x,
-        0.1,
-        playerRig.position.z + xrCam.position.z
-      );
-      currentVrm.scene.rotation.y = _camEuler.y + Math.PI;
-
-      const head = currentVrm.humanoid?.getNormalizedBoneNode('head');
-      if (head && head.parent) {
-        head.parent.getWorldQuaternion(_parentQuat);
-        head.quaternion.copy(_parentQuat.invert()).multiply(xrCam.quaternion);
-      }
-
-      const leftCtrl = controllers.find((c) => c.userData.handedness === 'left') || controllers[0];
-      aimArm(currentVrm.humanoid?.getNormalizedBoneNode('leftUpperArm'), leftCtrl, true);
-      aimArm(currentVrm.humanoid?.getNormalizedBoneNode('rightUpperArm'), rightCtrl, false);
+  if (renderer.xr.isPresenting) {
+    updateLocomotion(delta);
+    const rightCtrl = controllers.find((c) => c.userData.handedness === 'right') || controllers[1];
+    const floorHits = getRayHits(rightCtrl.matrixWorld, [floor]);
+    if (floorHits.length > 0) {
+      teleportMarker.position.set(floorHits[0].point.x, 0.02, floorHits[0].point.z);
+      teleportMarker.visible = true;
     } else {
       teleportMarker.visible = false;
-      currentVrm.scene.rotation.y = 0;
-      // Desktop idle animation
-      currentVrm.scene.position.set(0, 0.1, 0);
-      const spine = currentVrm.humanoid?.getNormalizedBoneNode('spine');
-      if (spine) spine.rotation.x = Math.sin(elapsed * 1.8) * 0.02;
-      const head = currentVrm.humanoid?.getNormalizedBoneNode('head');
-      if (head) head.rotation.y = Math.sin(elapsed * 0.7) * 0.08;
-
-      // Natural relaxed A-pose instead of T-pose
-      const lArm = currentVrm.humanoid?.getNormalizedBoneNode('leftUpperArm');
-      const rArm = currentVrm.humanoid?.getNormalizedBoneNode('rightUpperArm');
-      if (lArm) lArm.rotation.set(0, 0, 1.15 + Math.sin(elapsed * 1.8) * 0.03);
-      if (rArm) rArm.rotation.set(0, 0, -1.15 - Math.sin(elapsed * 1.8) * 0.03);
     }
+  } else {
+    teleportMarker.visible = false;
+  }
+
+  if (currentVrm) {
+    // VRM stays on stage as mascot with relaxed idle animation
+    currentVrm.scene.position.set(0, 0.1, 0);
+    currentVrm.scene.rotation.y = 0;
+    const spine = currentVrm.humanoid?.getNormalizedBoneNode('spine');
+    if (spine) spine.rotation.x = Math.sin(elapsed * 1.8) * 0.02;
+    const head = currentVrm.humanoid?.getNormalizedBoneNode('head');
+    if (head) head.rotation.y = Math.sin(elapsed * 0.7) * 0.08;
+
+    const lArm = currentVrm.humanoid?.getNormalizedBoneNode('leftUpperArm');
+    const rArm = currentVrm.humanoid?.getNormalizedBoneNode('rightUpperArm');
+    if (lArm) lArm.rotation.set(0, 0, 1.15 + Math.sin(elapsed * 1.8) * 0.03);
+    if (rArm) rArm.rotation.set(0, 0, -1.15 - Math.sin(elapsed * 1.8) * 0.03);
     currentVrm.update(delta);
   }
 
